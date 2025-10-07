@@ -1,20 +1,24 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Home, Search, PlusSquare, Heart, MessageCircle, User, LogOut, Settings } from 'lucide-react';
 import { Avatar } from '../components';
 import { NotificationPanel } from '../features/notifications';
 import { CreatePostModal } from '../features/posts';
+import { useAuth } from '../context/AuthContext';
+import toast from 'react-hot-toast';
 
 const Navbar = () => {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showCreatePost, setShowCreatePost] = useState(false);
 
-  // Mock user data - in real app, this would come from context/state management
-  const user = {
-    username: 'johndoe',
-    avatar: null,
+  const handleLogout = () => {
+    logout();
+    toast.success('Logged out successfully');
+    navigate('/login');
   };
 
   return (
@@ -85,7 +89,7 @@ const Navbar = () => {
                 onClick={() => setShowUserMenu(!showUserMenu)}
                 className="focus:outline-none"
               >
-                <Avatar src={user.avatar} size="sm" showRing={showUserMenu} />
+                <Avatar src={user?.profilePicture} size="sm" showRing={showUserMenu} />
               </button>
 
               {showUserMenu && (
@@ -96,7 +100,7 @@ const Navbar = () => {
                   />
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-20">
                     <Link
-                      to={`/profile/${user.username}`}
+                      to={`/profile/${user?._id}`}
                       className="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-50 transition-colors"
                       onClick={() => setShowUserMenu(false)}
                     >
@@ -112,14 +116,16 @@ const Navbar = () => {
                       Settings
                     </Link>
                     <hr className="my-2 border-gray-200" />
-                    <Link
-                      to="/login"
-                      className="flex items-center px-4 py-2 text-red-600 hover:bg-red-50 transition-colors"
-                      onClick={() => setShowUserMenu(false)}
+                    <button
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        handleLogout();
+                      }}
+                      className="flex items-center w-full px-4 py-2 text-red-600 hover:bg-red-50 transition-colors"
                     >
                       <LogOut className="h-5 w-5 mr-3" />
                       Logout
-                    </Link>
+                    </button>
                   </div>
                 </>
               )}

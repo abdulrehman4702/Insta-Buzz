@@ -2,16 +2,20 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, User } from 'lucide-react';
 import { Button, Input, Card } from '../../../components';
+import { useAuth } from '../../../context/AuthContext';
+import toast from 'react-hot-toast';
 
 const SignupForm = () => {
   const navigate = useNavigate();
+  const { register } = useAuth();
   const [formData, setFormData] = useState({
-    username: '',
+    name: '',
     email: '',
     password: '',
     confirmPassword: '',
   });
   const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -21,14 +25,14 @@ const SignupForm = () => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
 
-    if (!formData.username) {
-      newErrors.username = 'Username is required';
-    } else if (formData.username.length < 3) {
-      newErrors.username = 'Username must be at least 3 characters';
+    if (!formData.name) {
+      newErrors.name = 'Name is required';
+    } else if (formData.name.length < 3) {
+      newErrors.name = 'Name must be at least 3 characters';
     }
 
     if (!formData.email) {
@@ -54,9 +58,22 @@ const SignupForm = () => {
       return;
     }
 
-    // Simulate signup - in real app, this would be an API call
-    console.log('Signup submitted:', formData);
-    navigate('/');
+    setLoading(true);
+    try {
+      await register({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+      });
+      toast.success('Account created successfully! Welcome to InstaBuzz.');
+      navigate('/');
+    } catch (error) {
+      const errorMessage = error.message || 'Registration failed. Please try again.';
+      setErrors({ submit: errorMessage });
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -65,16 +82,22 @@ const SignupForm = () => {
         Create Account
       </h2>
       
+      {errors.submit && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
+          {errors.submit}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
           type="text"
-          name="username"
-          label="Username"
-          placeholder="Choose a username"
+          name="name"
+          label="Name"
+          placeholder="Enter your name"
           icon={User}
-          value={formData.username}
+          value={formData.name}
           onChange={handleChange}
-          error={errors.username}
+          error={errors.name}
         />
 
         <Input
@@ -114,8 +137,8 @@ const SignupForm = () => {
           By signing up, you agree to our Terms of Service and Privacy Policy.
         </div>
 
-        <Button type="submit" className="w-full" size="lg">
-          Sign Up
+        <Button type="submit" className="w-full" size="lg" disabled={loading}>
+          {loading ? 'Creating Account...' : 'Sign Up'}
         </Button>
       </form>
 
@@ -130,5 +153,3 @@ const SignupForm = () => {
 };
 
 export default SignupForm;
-
-

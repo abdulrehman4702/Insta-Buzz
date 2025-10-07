@@ -2,14 +2,18 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock } from 'lucide-react';
 import { Button, Input, Card } from '../../../components';
+import { useAuth } from '../../../context/AuthContext';
+import toast from 'react-hot-toast';
 
 const LoginForm = () => {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
   });
   const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -19,7 +23,7 @@ const LoginForm = () => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
 
@@ -31,8 +35,6 @@ const LoginForm = () => {
 
     if (!formData.password) {
       newErrors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -40,9 +42,18 @@ const LoginForm = () => {
       return;
     }
 
-    // Simulate login - in real app, this would be an API call
-    console.log('Login submitted:', formData);
-    navigate('/');
+    setLoading(true);
+    try {
+      await login(formData);
+      toast.success('Welcome back! Logged in successfully.');
+      navigate('/');
+    } catch (error) {
+      const errorMessage = error.message || 'Login failed. Please check your credentials.';
+      setErrors({ submit: errorMessage });
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -51,6 +62,12 @@ const LoginForm = () => {
         Welcome Back
       </h2>
       
+      {errors.submit && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
+          {errors.submit}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
           type="email"
@@ -84,8 +101,8 @@ const LoginForm = () => {
           </a>
         </div>
 
-        <Button type="submit" className="w-full" size="lg">
-          Log In
+        <Button type="submit" className="w-full" size="lg" disabled={loading}>
+          {loading ? 'Logging in...' : 'Log In'}
         </Button>
       </form>
 
@@ -100,5 +117,3 @@ const LoginForm = () => {
 };
 
 export default LoginForm;
-
-

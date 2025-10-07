@@ -2,49 +2,106 @@ import React, { useState } from 'react';
 import { Image, Video, Smile, MapPin, X } from 'lucide-react';
 import { Button, Avatar } from '../../../components';
 import Modal from '../../../components/Modal';
+import { PostService } from '../../../services';
+import { useAuth } from '../../../context/AuthContext';
+import toast from 'react-hot-toast';
 
-const CreatePostModal = ({ isOpen, onClose }) => {
+const CreatePostModal = ({ isOpen, onClose, onPostCreated }) => {
+  const { user } = useAuth();
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleFileSelect = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        setError('File size must be less than 10MB');
+        return;
+      }
       setSelectedFile(file);
       const url = URL.createObjectURL(file);
       setPreviewUrl(url);
+      setError('');
     }
   };
 
   const handleRemoveFile = () => {
     setSelectedFile(null);
     setPreviewUrl(null);
+    URL.revokeObjectURL(previewUrl);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // Handle post creation
-    console.log('Creating post:', { caption, location, file: selectedFile });
-    onClose();
-    // Reset form
+    
+    if (!selectedFile) {
+      setError('Please select an image');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+      formData.append('caption', caption);
+      if (location) {
+        formData.append('location', location);
+      }
+
+      const newPost = await PostService.createPost(formData);
+      
+      toast.success('Post created successfully!');
+      
+      // Call callback to refresh feed
+      if (onPostCreated) {
+        onPostCreated(newPost);
+      }
+
+      // Reset and close
+      handleClose();
+    } catch (err) {
+      const errorMessage = err.message || 'Failed to create post';
+      setError(errorMessage);
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleClose = () => {
     setCaption('');
     setLocation('');
     setSelectedFile(null);
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
     setPreviewUrl(null);
+    setError('');
+    onClose();
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create new post" size="lg">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Create new post" size="lg">
       <form onSubmit={handleSubmit} className="p-6">
         {/* User Info */}
         <div className="flex items-center gap-3 mb-4">
-          <Avatar size="md" />
+          <Avatar src={user?.profilePicture} size="md" />
           <div>
-            <p className="font-semibold text-gray-900">johndoe</p>
+            <p className="font-semibold text-gray-900">{user?.name}</p>
           </div>
         </div>
+
+        {error && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
+            {error}
+          </div>
+        )}
 
         {/* Caption Input */}
         <textarea
@@ -93,7 +150,7 @@ const CreatePostModal = ({ isOpen, onClose }) => {
             <label className="cursor-pointer p-2 hover:bg-gray-100 rounded-lg transition-colors">
               <input
                 type="file"
-                accept="image/*,video/*"
+                accept="image/*"
                 onChange={handleFileSelect}
                 className="hidden"
               />
@@ -103,22 +160,16 @@ const CreatePostModal = ({ isOpen, onClose }) => {
               type="button"
               className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
             >
-              <Video className="h-6 w-6 text-primary-600" />
-            </button>
-            <button
-              type="button"
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-            >
               <Smile className="h-6 w-6 text-primary-600" />
             </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={handleClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!caption && !selectedFile}>
-              Post
+            <Button type="submit" disabled={!selectedFile || loading}>
+              {loading ? 'Posting...' : 'Post'}
             </Button>
           </div>
         </div>

@@ -4,26 +4,38 @@ import { Avatar, Card } from '../../../components';
 import { Link } from 'react-router-dom';
 import SharePostModal from './SharePostModal';
 import CommentsModal from './CommentsModal';
+import { PostService } from '../../../services';
+import { useAuth } from '../../../context/AuthContext';
+import toast from 'react-hot-toast';
 
-const PostCard = ({ post }) => {
-  const [liked, setLiked] = useState(false);
+const PostCard = ({ post, onUpdate, onDelete }) => {
+  const { user: currentUser } = useAuth();
+  const [liked, setLiked] = useState(post.likes?.includes(currentUser?._id) || false);
   const [saved, setSaved] = useState(false);
-  const [likes, setLikes] = useState(post.likes);
+  const [likes, setLikes] = useState(post.likes?.length || 0);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [showLikeAnimation, setShowLikeAnimation] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [scrollToCommentInput, setScrollToCommentInput] = useState(false);
 
-  const handleLike = () => {
-    setLiked(!liked);
-    setLikes(liked ? likes - 1 : likes + 1);
+  const handleLike = async () => {
+    try {
+      const response = await PostService.toggleLike(post._id);
+      setLiked(!liked);
+      setLikes(response.likesCount);
+      
+      if (onUpdate) {
+        onUpdate(post._id, { likes: response.likesCount });
+      }
+    } catch (error) {
+      console.error('Error liking post:', error);
+    }
   };
 
-  const handleDoubleClick = () => {
+  const handleDoubleClick = async () => {
     if (!liked) {
-      setLiked(true);
-      setLikes(likes + 1);
+      await handleLike();
     }
     // Trigger animation
     setShowLikeAnimation(true);
@@ -40,16 +52,31 @@ const PostCard = ({ post }) => {
     setShowCommentsModal(true);
   };
 
+  const handleDelete = async () => {
+    if (window.confirm('Are you sure you want to delete this post?')) {
+      try {
+        await PostService.deletePost(post._id);
+        toast.success('Post deleted successfully');
+        if (onDelete) {
+          onDelete(post._id);
+        }
+      } catch (error) {
+        console.error('Error deleting post:', error);
+        toast.error('Failed to delete post');
+      }
+    }
+  };
+
   return (
     <>
       <Card className="mb-6 overflow-hidden">
         {/* Post Header */}
         <div className="flex items-center justify-between p-4">
-          <Link to={`/profile/${post.author.username}`} className="flex items-center space-x-3">
-            <Avatar src={post.author.avatar} size="md" />
+          <Link to={`/profile/${post.user?._id}`} className="flex items-center space-x-3">
+            <Avatar src={post.user?.profilePicture} size="md" />
             <div>
               <p className="font-semibold text-gray-900 hover:text-primary-600 transition-colors">
-                {post.author.username}
+                {post.user?.name}
               </p>
               <p className="text-xs text-gray-500">{post.location}</p>
             </div>
@@ -70,6 +97,17 @@ const PostCard = ({ post }) => {
                   onClick={() => setShowActionMenu(false)}
                 />
                 <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-20">
+                  {currentUser?._id === post.user?._id && (
+                    <>
+                      <button 
+                        onClick={handleDelete}
+                        className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
+                      >
+                        Delete Post
+                      </button>
+                      <hr className="my-2 border-gray-200" />
+                    </>
+                  )}
                   <button className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
                     <AlertCircle className="h-4 w-4 mr-3 text-primary-600" />
                     Interested
@@ -93,19 +131,11 @@ const PostCard = ({ post }) => {
           className="relative w-full aspect-square bg-gray-100 select-none"
           onDoubleClick={handleDoubleClick}
         >
-          {post.type === 'image' ? (
-            <img
-              src={post.mediaUrl}
-              alt={post.caption}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <video
-              src={post.mediaUrl}
-              controls
-              className="w-full h-full object-cover"
-            />
-          )}
+          <img
+            src={post.imageUrl}
+            alt={post.caption}
+            className="w-full h-full object-cover"
+          />
           
           {/* Like Animation */}
           {showLikeAnimation && (
@@ -151,29 +181,31 @@ const PostCard = ({ post }) => {
 
           {/* Likes Count */}
           <p className="font-semibold text-gray-900 mb-2">
-            {likes.toLocaleString()} likes
+            {likes} likes
           </p>
 
           {/* Caption */}
           <div className="text-gray-900 mb-2">
-            <Link to={`/profile/${post.author.username}`} className="font-semibold hover:text-primary-600">
-              {post.author.username}
+            <Link to={`/profile/${post.user?._id}`} className="font-semibold hover:text-primary-600">
+              {post.user?.name}
             </Link>
             <span className="ml-2">{post.caption}</span>
           </div>
 
           {/* View Comments */}
-          {post.comments > 0 && (
+          {post.comments?.length > 0 && (
             <button 
               onClick={handleViewComments}
               className="text-gray-500 text-sm hover:text-gray-700"
             >
-              View all {post.comments} comments
+              View all {post.comments.length} comments
             </button>
           )}
 
           {/* Post Time */}
-          <p className="text-xs text-gray-400 mt-2">{post.timeAgo}</p>
+          <p className="text-xs text-gray-400 mt-2">
+            {new Date(post.createdAt).toLocaleDateString()}
+          </p>
         </div>
 
         {/* Add Comment */}

@@ -1,85 +1,72 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { Avatar, Button, Card } from '../../../components';
 import { Link } from 'react-router-dom';
+import { UserService } from '../../../services';
+import toast from 'react-hot-toast';
 
 const ExplorePage = () => {
   const [activeTab, setActiveTab] = useState('suggested');
-
-  const suggestedUsers = [
-    {
-      id: 1,
-      username: 'alex_photography',
-      name: 'Alex Turner',
-      avatar: null,
-      followers: '25.4K',
-      mutualFollowers: 3,
-    },
-    {
-      id: 2,
-      username: 'maria_creative',
-      name: 'Maria Garcia',
-      avatar: null,
-      followers: '18.9K',
-      mutualFollowers: 7,
-    },
-    {
-      id: 3,
-      username: 'james_adventure',
-      name: 'James Wilson',
-      avatar: null,
-      followers: '42.1K',
-      mutualFollowers: 5,
-    },
-    {
-      id: 4,
-      username: 'sophie_designs',
-      name: 'Sophie Chen',
-      avatar: null,
-      followers: '31.2K',
-      mutualFollowers: 2,
-    },
-    {
-      id: 5,
-      username: 'daniel_tech',
-      name: 'Daniel Lee',
-      avatar: null,
-      followers: '56.8K',
-      mutualFollowers: 8,
-    },
-    {
-      id: 6,
-      username: 'olivia_lifestyle',
-      name: 'Olivia Brown',
-      avatar: null,
-      followers: '22.7K',
-      mutualFollowers: 4,
-    },
-    {
-      id: 7,
-      username: 'noah_fitness',
-      name: 'Noah Martinez',
-      avatar: null,
-      followers: '39.5K',
-      mutualFollowers: 6,
-    },
-    {
-      id: 8,
-      username: 'emily_food',
-      name: 'Emily Taylor',
-      avatar: null,
-      followers: '28.3K',
-      mutualFollowers: 1,
-    },
-  ];
-
+  const [users, setUsers] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(false);
   const [following, setFollowing] = useState({});
 
-  const handleFollow = (userId) => {
-    setFollowing((prev) => ({
-      ...prev,
-      [userId]: !prev[userId],
-    }));
+  useEffect(() => {
+    if (activeTab === 'suggested') {
+      fetchSuggestedUsers();
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (searchQuery.trim()) {
+      const debounce = setTimeout(() => {
+        searchUsers();
+      }, 500);
+      return () => clearTimeout(debounce);
+    } else if (activeTab === 'suggested') {
+      fetchSuggestedUsers();
+    }
+  }, [searchQuery]);
+
+  const fetchSuggestedUsers = async () => {
+    try {
+      setLoading(true);
+      const data = await UserService.getSuggestedUsers();
+      setUsers(data);
+    } catch (error) {
+      console.error('Error fetching users:', error);
+      toast.error('Failed to load users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const searchUsers = async () => {
+    try {
+      setLoading(true);
+      const data = await UserService.searchUsers(searchQuery);
+      setUsers(data);
+    } catch (error) {
+      console.error('Error searching users:', error);
+      toast.error('Failed to search users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFollow = async (userId, currentState) => {
+    try {
+      const response = await UserService.toggleFollow(userId);
+      setFollowing((prev) => ({
+        ...prev,
+        [userId]: response.following
+      }));
+      toast.success(response.following ? 'Following user' : 'Unfollowed user');
+    } catch (error) {
+      console.error('Error toggling follow:', error);
+      toast.error('Failed to update follow status');
+    }
   };
 
   return (
@@ -95,6 +82,8 @@ const ExplorePage = () => {
           <input
             type="text"
             placeholder="Search for users..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
           />
         </div>
@@ -102,7 +91,10 @@ const ExplorePage = () => {
         {/* Tabs */}
         <div className="flex gap-4 border-b border-gray-200 mb-6">
           <button
-            onClick={() => setActiveTab('suggested')}
+            onClick={() => {
+              setActiveTab('suggested');
+              setSearchQuery('');
+            }}
             className={`pb-3 px-1 font-medium transition-colors ${
               activeTab === 'suggested'
                 ? 'text-gray-900 border-b-2 border-gray-900'
@@ -134,38 +126,48 @@ const ExplorePage = () => {
         </div>
 
         {/* Users List */}
-        <div className="space-y-4">
-          {suggestedUsers.map((user) => (
-            <div
-              key={user.id}
-              className="flex items-center justify-between p-4 hover:bg-gray-50 rounded-lg transition-colors"
-            >
-              <Link to={`/profile/${user.username}`} className="flex items-center space-x-4 flex-1">
-                <Avatar src={user.avatar} size="lg" />
-                <div className="flex-1">
-                  <p className="font-semibold text-gray-900 hover:text-primary-600">
-                    {user.username}
-                  </p>
-                  <p className="text-sm text-gray-600">{user.name}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {user.followers} followers · {user.mutualFollowers} mutual
-                  </p>
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+          </div>
+        ) : users.length > 0 ? (
+          <div className="space-y-4">
+            {users.map((user) => {
+              const isFollowingUser = following[user._id] ?? false;
+              return (
+                <div
+                  key={user._id}
+                  className="flex items-center justify-between p-4 hover:bg-gray-50 rounded-lg transition-colors"
+                >
+                  <Link to={`/profile/${user._id}`} className="flex items-center space-x-4 flex-1">
+                    <Avatar src={user.profilePicture} size="lg" />
+                    <div className="flex-1">
+                      <p className="font-semibold text-gray-900 hover:text-primary-600">
+                        {user.name}
+                      </p>
+                      <p className="text-sm text-gray-600">{user.email}</p>
+                    </div>
+                  </Link>
+                  <Button
+                    variant={isFollowingUser ? 'secondary' : 'primary'}
+                    size="sm"
+                    onClick={() => handleFollow(user._id, isFollowingUser)}
+                  >
+                    {isFollowingUser ? 'Following' : 'Follow'}
+                  </Button>
                 </div>
-              </Link>
-              <Button
-                variant={following[user.id] ? 'secondary' : 'primary'}
-                size="sm"
-                onClick={() => handleFollow(user.id)}
-              >
-                {following[user.id] ? 'Following' : 'Follow'}
-              </Button>
-            </div>
-          ))}
-        </div>
+              );
+            })}</div>
+        ) : (
+          <div className="text-center py-12">
+            <p className="text-gray-500">
+              {searchQuery ? 'No users found' : 'No users available'}
+            </p>
+          </div>
+        )}
       </Card>
     </div>
   );
 };
 
 export default ExplorePage;
-

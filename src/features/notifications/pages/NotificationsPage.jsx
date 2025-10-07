@@ -1,83 +1,41 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Heart, MessageCircle, UserPlus, AtSign } from 'lucide-react';
 import { Avatar, Card } from '../../../components';
 import { Link } from 'react-router-dom';
+import { NotificationService } from '../../../services';
 
 const NotificationsPage = () => {
   const [activeTab, setActiveTab] = useState('all');
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const notifications = [
-    {
-      id: 1,
-      type: 'like',
-      user: { username: 'sarah_travels', avatar: null },
-      content: 'liked your photo',
-      time: '5m ago',
-      read: false,
-      postImage: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=100&q=80',
-    },
-    {
-      id: 2,
-      type: 'comment',
-      user: { username: 'mike_wilson', avatar: null },
-      content: 'commented: "Amazing shot! 📸"',
-      time: '1h ago',
-      read: false,
-      postImage: 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?w=100&q=80',
-    },
-    {
-      id: 3,
-      type: 'follow',
-      user: { username: 'emma_jones', avatar: null },
-      content: 'started following you',
-      time: '3h ago',
-      read: true,
-    },
-    {
-      id: 4,
-      type: 'mention',
-      user: { username: 'david_brown', avatar: null },
-      content: 'mentioned you in a comment',
-      time: '5h ago',
-      read: true,
-      postImage: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=100&q=80',
-    },
-    {
-      id: 5,
-      type: 'like',
-      user: { username: 'lisa_davis', avatar: null },
-      content: 'liked your photo',
-      time: '1d ago',
-      read: true,
-      postImage: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=100&q=80',
-    },
-    {
-      id: 6,
-      type: 'comment',
-      user: { username: 'alex_photography', avatar: null },
-      content: 'commented: "Love this composition!"',
-      time: '1d ago',
-      read: true,
-      postImage: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=100&q=80',
-    },
-    {
-      id: 7,
-      type: 'follow',
-      user: { username: 'maria_creative', avatar: null },
-      content: 'started following you',
-      time: '2d ago',
-      read: true,
-    },
-    {
-      id: 8,
-      type: 'like',
-      user: { username: 'james_adventure', avatar: null },
-      content: 'liked your photo',
-      time: '2d ago',
-      read: true,
-      postImage: 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?w=100&q=80',
-    },
-  ];
+  useEffect(() => {
+    fetchNotifications();
+  }, [activeTab]);
+
+  const fetchNotifications = async () => {
+    try {
+      setLoading(true);
+      const unreadOnly = activeTab === 'unread';
+      const data = await NotificationService.getNotifications(unreadOnly);
+      setNotifications(data);
+    } catch (error) {
+      console.error('Error fetching notifications:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMarkAsRead = async (notificationId) => {
+    try {
+      await NotificationService.markAsRead(notificationId);
+      setNotifications(notifications.map(n => 
+        n._id === notificationId ? { ...n, read: true } : n
+      ));
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
+    }
+  };
 
   const getIcon = (type) => {
     switch (type) {
@@ -91,6 +49,21 @@ const NotificationsPage = () => {
         return <AtSign className="h-8 w-8 text-accent-500" />;
       default:
         return null;
+    }
+  };
+
+  const getNotificationText = (notification) => {
+    switch (notification.type) {
+      case 'like':
+        return 'liked your photo';
+      case 'comment':
+        return `commented: "${notification.text}"`;
+      case 'follow':
+        return 'started following you';
+      case 'mention':
+        return 'mentioned you in a comment';
+      default:
+        return '';
     }
   };
 
@@ -137,17 +110,22 @@ const NotificationsPage = () => {
 
         {/* Notifications List */}
         <div>
-          {filteredNotifications.length > 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+            </div>
+          ) : filteredNotifications.length > 0 ? (
             filteredNotifications.map((notification) => (
               <Link
-                key={notification.id}
-                to={`/profile/${notification.user.username}`}
+                key={notification._id}
+                to={`/profile/${notification.sender?._id}`}
+                onClick={() => !notification.read && handleMarkAsRead(notification._id)}
                 className={`flex items-center gap-4 p-6 hover:bg-gray-50 transition-colors border-b border-gray-100 ${
                   !notification.read ? 'bg-primary-50' : ''
                 }`}
               >
                 <div className="relative flex-shrink-0">
-                  <Avatar src={notification.user.avatar} size="md" />
+                  <Avatar src={notification.sender?.profilePicture} size="md" />
                   <div className="absolute -bottom-1 -right-1 bg-white rounded-full p-0.5">
                     {getIcon(notification.type)}
                   </div>
@@ -155,15 +133,17 @@ const NotificationsPage = () => {
 
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-gray-900">
-                    <span className="font-semibold">{notification.user.username}</span>{' '}
-                    <span className="text-gray-600">{notification.content}</span>
+                    <span className="font-semibold">{notification.sender?.name}</span>{' '}
+                    <span className="text-gray-600">{getNotificationText(notification)}</span>
                   </p>
-                  <p className="text-xs text-gray-500 mt-1">{notification.time}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {new Date(notification.createdAt).toLocaleDateString()}
+                  </p>
                 </div>
 
-                {notification.postImage && (
+                {notification.post?.imageUrl && (
                   <img
-                    src={notification.postImage}
+                    src={notification.post.imageUrl}
                     alt="Post"
                     className="w-14 h-14 rounded object-cover flex-shrink-0"
                   />
@@ -182,4 +162,3 @@ const NotificationsPage = () => {
 };
 
 export default NotificationsPage;
-

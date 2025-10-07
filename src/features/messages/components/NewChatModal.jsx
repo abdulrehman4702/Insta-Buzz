@@ -1,31 +1,60 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
-import { Avatar, Button } from '../../../components';
+import { Avatar } from '../../../components';
 import { useNavigate } from 'react-router-dom';
+import { UserService } from '../../../services';
+import toast from 'react-hot-toast';
 
 const NewChatModal = ({ isOpen, onClose }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  // Mock users list
-  const users = [
-    { id: 1, username: 'sarah_travels', name: 'Sarah Johnson', avatar: null },
-    { id: 2, username: 'mike_wilson', name: 'Mike Wilson', avatar: null },
-    { id: 3, username: 'emma_jones', name: 'Emma Jones', avatar: null },
-    { id: 4, username: 'david_brown', name: 'David Brown', avatar: null },
-    { id: 5, username: 'lisa_davis', name: 'Lisa Davis', avatar: null },
-    { id: 6, username: 'alex_photography', name: 'Alex Turner', avatar: null },
-    { id: 7, username: 'maria_creative', name: 'Maria Garcia', avatar: null },
-  ];
+  useEffect(() => {
+    if (isOpen && !searchQuery) {
+      fetchSuggestedUsers();
+    }
+  }, [isOpen]);
 
-  const filteredUsers = users.filter(
-    (user) =>
-      user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      user.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  useEffect(() => {
+    if (searchQuery.trim()) {
+      const debounce = setTimeout(() => {
+        searchUsers();
+      }, 500);
+      return () => clearTimeout(debounce);
+    } else if (isOpen) {
+      fetchSuggestedUsers();
+    }
+  }, [searchQuery]);
 
-  const handleSelectUser = (username) => {
-    navigate(`/messages/${username}`);
+  const fetchSuggestedUsers = async () => {
+    try {
+      setLoading(true);
+      const data = await UserService.getSuggestedUsers();
+      setUsers(data);
+    } catch (error) {
+      console.error('Error fetching users:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const searchUsers = async () => {
+    try {
+      setLoading(true);
+      const data = await UserService.searchUsers(searchQuery);
+      setUsers(data);
+    } catch (error) {
+      console.error('Error searching users:', error);
+      toast.error('Failed to search users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectUser = (userId) => {
+    navigate(`/messages/${userId}`);
     onClose();
     setSearchQuery('');
   };
@@ -65,23 +94,29 @@ const NewChatModal = ({ isOpen, onClose }) => {
 
         {/* Users List */}
         <div className="overflow-y-auto max-h-[calc(80vh-140px)]">
-          {filteredUsers.length > 0 ? (
-            filteredUsers.map((user) => (
+          {loading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
+            </div>
+          ) : users.length > 0 ? (
+            users.map((user) => (
               <button
-                key={user.id}
-                onClick={() => handleSelectUser(user.username)}
+                key={user._id}
+                onClick={() => handleSelectUser(user._id)}
                 className="flex items-center gap-3 w-full p-4 hover:bg-gray-50 transition-colors"
               >
-                <Avatar src={user.avatar} size="md" />
+                <Avatar src={user.profilePicture} size="md" />
                 <div className="text-left">
-                  <p className="font-semibold text-gray-900">{user.username}</p>
-                  <p className="text-sm text-gray-500">{user.name}</p>
+                  <p className="font-semibold text-gray-900">{user.name}</p>
+                  <p className="text-sm text-gray-500">{user.email}</p>
                 </div>
               </button>
             ))
           ) : (
             <div className="p-12 text-center">
-              <p className="text-gray-500">No users found</p>
+              <p className="text-gray-500">
+                {searchQuery ? 'No users found' : 'No users available'}
+              </p>
             </div>
           )}
         </div>
@@ -91,4 +126,3 @@ const NewChatModal = ({ isOpen, onClose }) => {
 };
 
 export default NewChatModal;
-

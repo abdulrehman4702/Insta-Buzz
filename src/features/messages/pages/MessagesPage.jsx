@@ -1,20 +1,38 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Search, Edit } from 'lucide-react';
 import { Card } from '../../../components';
 import ConversationList from '../components/ConversationList';
 import ChatView from '../components/ChatView';
 import NewChatModal from '../components/NewChatModal';
-import { mockConversations } from '../utils/mockData';
+import { MessageService } from '../../../services';
 
 const MessagesPage = () => {
   const { username } = useParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [showNewChatModal, setShowNewChatModal] = useState(false);
+  const [conversations, setConversations] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const filteredConversations = mockConversations.filter((conv) =>
-    conv.user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    conv.user.name.toLowerCase().includes(searchQuery.toLowerCase())
+  useEffect(() => {
+    fetchConversations();
+  }, []);
+
+  const fetchConversations = async () => {
+    try {
+      setLoading(true);
+      const data = await MessageService.getConversations();
+      setConversations(data);
+    } catch (error) {
+      console.error('Error fetching conversations:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredConversations = conversations.filter((conv) =>
+    conv.user?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    conv.user?.email?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -51,10 +69,16 @@ const MessagesPage = () => {
 
           {/* Conversations List */}
           <div className="flex-1 overflow-y-auto">
-            <ConversationList 
-              conversations={filteredConversations}
-              activeConversation={username}
-            />
+            {loading ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
+              </div>
+            ) : (
+              <ConversationList 
+                conversations={filteredConversations}
+                activeConversation={username}
+              />
+            )}
           </div>
         </div>
 
@@ -90,4 +114,3 @@ const MessagesPage = () => {
 };
 
 export default MessagesPage;
-

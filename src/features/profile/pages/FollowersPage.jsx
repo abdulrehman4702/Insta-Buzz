@@ -1,63 +1,52 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Search } from 'lucide-react';
 import { Avatar, Button, Card } from '../../../components';
+import { UserService } from '../../../services';
+import toast from 'react-hot-toast';
 
 const FollowersPage = () => {
   const { username } = useParams();
   const [searchQuery, setSearchQuery] = useState('');
+  const [followers, setFollowers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [following, setFollowing] = useState({});
 
-  // Mock followers data
-  const followers = [
-    {
-      id: 1,
-      username: 'sarah_travels',
-      name: 'Sarah Johnson',
-      avatar: null,
-      isFollowing: true,
-    },
-    {
-      id: 2,
-      username: 'mike_wilson',
-      name: 'Mike Wilson',
-      avatar: null,
-      isFollowing: false,
-    },
-    {
-      id: 3,
-      username: 'emma_jones',
-      name: 'Emma Jones',
-      avatar: null,
-      isFollowing: true,
-    },
-    {
-      id: 4,
-      username: 'david_brown',
-      name: 'David Brown',
-      avatar: null,
-      isFollowing: false,
-    },
-    {
-      id: 5,
-      username: 'lisa_davis',
-      name: 'Lisa Davis',
-      avatar: null,
-      isFollowing: true,
-    },
-  ];
+  useEffect(() => {
+    fetchFollowers();
+  }, [username]);
+
+  const fetchFollowers = async () => {
+    try {
+      setLoading(true);
+      const data = await UserService.getFollowers(username);
+      setFollowers(data);
+    } catch (error) {
+      console.error('Error fetching followers:', error);
+      toast.error('Failed to load followers');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const filteredFollowers = followers.filter(
     (follower) =>
-      follower.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      follower.name.toLowerCase().includes(searchQuery.toLowerCase())
+      follower.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      follower.email?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleFollow = (userId, currentState) => {
-    setFollowing((prev) => ({
-      ...prev,
-      [userId]: !currentState,
-    }));
+  const handleFollow = async (userId, currentState) => {
+    try {
+      const response = await UserService.toggleFollow(userId);
+      setFollowing((prev) => ({
+        ...prev,
+        [userId]: response.following
+      }));
+      toast.success(response.following ? 'Following user' : 'Unfollowed user');
+    } catch (error) {
+      console.error('Error toggling follow:', error);
+      toast.error('Failed to update follow status');
+    }
   };
 
   return (
@@ -70,8 +59,8 @@ const FollowersPage = () => {
               <ArrowLeft className="h-6 w-6" />
             </Link>
             <div>
-              <h1 className="text-xl font-bold text-gray-900">{username}</h1>
-              <p className="text-sm text-gray-500">Followers</p>
+              <h1 className="text-xl font-bold text-gray-900">Followers</h1>
+              <p className="text-sm text-gray-500">{followers.length} followers</p>
             </div>
           </div>
 
@@ -92,30 +81,34 @@ const FollowersPage = () => {
 
         {/* Followers List */}
         <div>
-          {filteredFollowers.length > 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+            </div>
+          ) : filteredFollowers.length > 0 ? (
             filteredFollowers.map((follower) => {
-              const isFollowingUser = following[follower.id] ?? follower.isFollowing;
+              const isFollowingUser = following[follower._id] ?? false;
               return (
                 <div
-                  key={follower.id}
+                  key={follower._id}
                   className="flex items-center justify-between p-4 hover:bg-gray-50 transition-colors border-b border-gray-100"
                 >
                   <Link
-                    to={`/profile/${follower.username}`}
+                    to={`/profile/${follower._id}`}
                     className="flex items-center space-x-3 flex-1"
                   >
-                    <Avatar src={follower.avatar} size="md" />
+                    <Avatar src={follower.profilePicture} size="md" />
                     <div>
                       <p className="font-semibold text-gray-900 hover:text-primary-600">
-                        {follower.username}
+                        {follower.name}
                       </p>
-                      <p className="text-sm text-gray-500">{follower.name}</p>
+                      <p className="text-sm text-gray-500">{follower.email}</p>
                     </div>
                   </Link>
                   <Button
                     variant={isFollowingUser ? 'secondary' : 'primary'}
                     size="sm"
-                    onClick={() => handleFollow(follower.id, isFollowingUser)}
+                    onClick={() => handleFollow(follower._id, isFollowingUser)}
                   >
                     {isFollowingUser ? 'Following' : 'Follow'}
                   </Button>
@@ -124,7 +117,9 @@ const FollowersPage = () => {
             })
           ) : (
             <div className="p-12 text-center">
-              <p className="text-gray-500">No followers found</p>
+              <p className="text-gray-500">
+                {searchQuery ? 'No followers found' : 'No followers yet'}
+              </p>
             </div>
           )}
         </div>
@@ -134,4 +129,3 @@ const FollowersPage = () => {
 };
 
 export default FollowersPage;
-
